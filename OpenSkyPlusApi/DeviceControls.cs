@@ -19,40 +19,42 @@ internal static class DeviceControls
     public static bool? Armed { get; private set; }
     public static Handedness? HandednessValue { get; private set; }
 
+    internal static void ResetArmedState()
+    {
+        Armed = null;
+    }
+
     public static void Initialize(ManualLogSource log)
     {
         _logger = log;
         _config = OpenSkyPlusConfiguration.Config;
-        InitializeLaunchMonitorWrapper();
-        InitializeLaunchMonitorController();
     }
 
     public static void CheckAssemblyAndLicense()
     {
         try
         {
-            var loadedAssemblies = AppDomain.CurrentDomain.GetAssemblies();
-            var unityAssembly = loadedAssemblies.FirstOrDefault(a => a.GetName().Name.Equals("Assembly-CSharp"));
+            var unityAssembly = AppDomain.CurrentDomain.GetAssemblies()
+                .FirstOrDefault(a => a.GetName().Name.Equals("Assembly-CSharp"));
 
             if (unityAssembly == null)
             {
-                // Assembly not found. Try path from configuration                    
+                // Assembly not found. Try path from configuration
                 var assemblyPath = Path.Combine(_config.AppSettings.LaunchMonitorAppPath,
                     $"{_config.AppSettings.LaunchMonitor}_Data\\Managed", "Assembly-CSharp.dll");
                 _logger.LogDebug($"Loading Assembly-CSharp from {assemblyPath}");
-                Assembly.LoadFrom(assemblyPath);
-                unityAssembly = loadedAssemblies.FirstOrDefault(a => a.GetName().Name.Equals("Assembly-CSharp"));
+                unityAssembly = Assembly.LoadFrom(assemblyPath);
             }
 
-            var launchMonitorAppVersion = unityAssembly?
-                .GetType("ECIHIAMNLCN")
+            var launchMonitorAppVersion = unityAssembly
+                .GetType("ECIHIAMNLCN")?
                 .GetProperty("MPGEGBMCFFN", BindingFlags.Static | BindingFlags.Public)?
-                .GetValue(null).ToString();
+                .GetValue(null)?.ToString();
 
-            if (launchMonitorAppVersion != null)
-                _logger.LogDebug("Assembly-CSharp.dll is loaded");
-            else
+            if (launchMonitorAppVersion == null)
                 throw new OpenSkyPlusApiException("Could not find Assembly-CSharp.dll. Check the app installation and try again.");
+
+            _logger.LogDebug("Assembly-CSharp.dll is loaded");
 
             if (launchMonitorAppVersion != OpenSkyPlusApi.SupportedVersion)
             {
@@ -62,13 +64,22 @@ internal static class DeviceControls
                 _logger.LogWarning($"Found: {launchMonitorAppVersion}");
             }
         }
-        catch
+        catch (OpenSkyPlusApiException)
         {
-            throw new OpenSkyPlusApiException($"{_config.AppSettings.LaunchMonitor} assemblies not found. Check the app path and try again.");
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw new OpenSkyPlusApiException(
+                $"{_config.AppSettings.LaunchMonitor} assemblies not found. Check the app path and try again.", ex);
         }
 
         // THIS LINE CHECKS TO MAKE SURE THE LICENSE IS VALID. DO NOT DELETE THIS LINE OR THE CHECK WILL NOT WORK!
-        if (!CheckLicense()) { throw new OpenSkyPlusApiException($"Could not verify license for {_config.AppSettings.LaunchMonitor}. This application will not work without a valid license.");}
+        if (!CheckLicense())
+        {
+            throw new OpenSkyPlusApiException(
+                $"Could not verify license for {_config.AppSettings.LaunchMonitor}. This application will not work without a valid license.");
+        }
 
         try
         {
@@ -78,37 +89,48 @@ internal static class DeviceControls
         catch (Exception ex)
         {
             _logger.LogFatal($"Could not initialize {_config.AppSettings.LaunchMonitor} wrapper functions:\n{ex}");
-            throw new OpenSkyPlusApiException($"Failed to locate {_config.AppSettings.LaunchMonitor} monitor wrapper functions.\n" +
-                      $"Is this Api compatible with the version {_config.AppSettings.LaunchMonitor}?");
+            throw new OpenSkyPlusApiException(
+                $"Failed to locate {_config.AppSettings.LaunchMonitor} monitor wrapper functions.\n" +
+                $"Is this Api compatible with the version {_config.AppSettings.LaunchMonitor}?", ex);
         }
-
-        return;
 
         static bool CheckLicense()
         {
             try
             {
-                var licenseStatusProperty = AccessTools
-                    .TypeByName($"{_config.AppSettings.LaunchMonitor}Wrapper.EONIOHDNGND+MOBEJGCNPEM")
-                    .GetProperty("GNFAINMEEHO");
+                var licenseType = AccessTools.TypeByName(
+                    $"{_config.AppSettings.LaunchMonitor}Wrapper.EONIOHDNGND+MOBEJGCNPEM");
+                var licenseStatusProperty = licenseType?.GetProperty("GNFAINMEEHO");
+                if (licenseStatusProperty == null)
+                {
+                    _logger.LogWarning("License check type or property was not found.");
+                    return false;
+                }
 
+                var securityType = AccessTools.TypeByName("Security.AOMKMFBGCGG");
+                var securityInstance = securityType?
+                    .GetProperty("KGJFDOMIPBN", BindingFlags.Public | BindingFlags.Static)?
+                    .GetValue(null);
+                var securityWrapperType = AccessTools.TypeByName("Security.ELOOGCNONDM");
+                var securityWrapperInstance = securityWrapperType?
+                    .GetProperty("IBHCDNLENEF")?
+                    .GetValue(securityInstance);
                 var licenseStatusInstance = AccessTools
                     .TypeByName($"{_config.AppSettings.LaunchMonitor}Wrapper.EONIOHDNGND+IBHCDNLENEF")?
-                    .GetProperty("GEDJNGPNLKO")?.GetValue(AccessTools.TypeByName("Security.ELOOGCNONDM")?
-                        .GetProperty("IBHCDNLENEF")?.GetValue(AccessTools.TypeByName("Security.AOMKMFBGCGG")?
-                            .GetProperty("KGJFDOMIPBN", BindingFlags.Public | BindingFlags.Static)?
-                            .GetValue(null)));
+                    .GetProperty("GEDJNGPNLKO")?
+                    .GetValue(securityWrapperInstance);
 
-                if ((int?)licenseStatusProperty?.GetValue(licenseStatusInstance) == 0)
+                if ((int?)licenseStatusProperty.GetValue(licenseStatusInstance) == 0)
                 {
                     _logger.LogInfo("Play and Improve license is valid");
                     return true;
                 }
 
+                _logger.LogWarning("Play and Improve license could not be verified.");
             }
             catch (Exception ex)
             {
-                _logger.LogDebug($"Exception during license check:\n{ex}");
+                _logger.LogWarning($"Exception during license check:\n{ex}");
                 return false;
             }
 
@@ -122,8 +144,14 @@ internal static class DeviceControls
 
         var launchMonitorWrapperType =
             AccessTools.TypeByName($"{_config.AppSettings.LaunchMonitor}Wrapper.EONIOHDNGND");
+        if (launchMonitorWrapperType == null)
+            throw new OpenSkyPlusApiException(
+                $"Could not find {_config.AppSettings.LaunchMonitor}Wrapper.EONIOHDNGND");
+
         var launchMonitorWrapperProperty = launchMonitorWrapperType.GetProperty("KGJFDOMIPBN");
         _launchMonitorWrapper = launchMonitorWrapperProperty?.GetValue(null);
+        if (_launchMonitorWrapper == null)
+            throw new OpenSkyPlusApiException("Could not initialize the launch monitor wrapper.");
 
         //DumpType("_launchMonitorWrapper", _launchMonitorWrapper.GetType());
         //_logger.LogInfo($"_launchMonitorWrapper:\n{System.Text.Json.JsonSerializer.Serialize(_launchMonitorWrapper, new JsonSerializerOptions() { IncludeFields = true, WriteIndented = true })}");
@@ -134,10 +162,15 @@ internal static class DeviceControls
         _logger.LogDebug("InitializeLaunchMonitorController");
 
         var securityWrapperInitializerType = AccessTools.TypeByName("SecurityWrapperInitializer");
+        if (securityWrapperInitializerType == null)
+            throw new OpenSkyPlusApiException("Could not find SecurityWrapperInitializer");
+
         var securityWrapperInitializerProp = securityWrapperInitializerType.GetProperty("KGJFDOMIPBN");
         var securityWrapperInitializerInstance = securityWrapperInitializerProp?.GetValue(null);
         var launchMonitorControllerProperty = securityWrapperInitializerType.GetProperty("IJDFIOFEBMA");
         _launchMonitorController = launchMonitorControllerProperty?.GetValue(securityWrapperInitializerInstance);
+        if (_launchMonitorController == null)
+            throw new OpenSkyPlusApiException("Could not initialize the launch monitor controller.");
 
         //DumpType("securityWrapperInitializerInstance", securityWrapperInitializerInstance.GetType());
 
@@ -145,6 +178,9 @@ internal static class DeviceControls
 
         var isLeftHandednessProperty = _launchMonitorController.GetType()
             .GetProperty("EAOIHLFKBDI", BindingFlags.NonPublic | BindingFlags.Instance);
+        if (isLeftHandednessProperty == null)
+            throw new OpenSkyPlusApiException("Could not find the handedness property.");
+
         var isLeftHandedness = isLeftHandednessProperty.GetValue(_launchMonitorController);
         HandednessValue = Convert.ToBoolean(isLeftHandedness) ? Handedness.Left : Handedness.Right;
         _logger.LogInfo($"IsHandednessLeft: {isLeftHandedness}");
@@ -212,8 +248,9 @@ internal static class DeviceControls
             MessageMonitorReady?.Invoke();
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            _logger.LogWarning($"Failed to arm the launch monitor:\n{ex}");
             return false;
         }
     }
@@ -234,8 +271,9 @@ internal static class DeviceControls
             MessageMonitorNotReady?.Invoke();
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            _logger.LogWarning($"Failed to disarm the launch monitor:\n{ex}");
             return false;
         }
     }
@@ -259,7 +297,6 @@ internal static class DeviceControls
                     _launchMonitorWrapper.GetType().InvokeMember(
                         "CBJNBOIKFIE", BindingFlags.InvokeMethod | BindingFlags.Public | BindingFlags.Instance,
                         null, _launchMonitorWrapper, null);
-                    shotMode = ShotMode.Putting;
                     return ShotMode.Putting;
                 case ShotMode.Normal:
                 default:
@@ -276,29 +313,55 @@ internal static class DeviceControls
         }
         finally
         {
-            if (_config.AppSettings.RefreshConnectionAfterModeSwitch) RefreshConnection();
-            if (wasArmed) ArmMonitor();
+            _ = RefreshConnectionAndRearm(wasArmed);
         }
     }
 
-    public static async void RefreshConnection(bool disconnectOnly = false)
+    private static async Task RefreshConnectionAndRearm(bool wasArmed)
+    {
+        try
+        {
+            if (_config.AppSettings.RefreshConnectionAfterModeSwitch)
+                await RefreshConnection();
+            if (wasArmed) ArmMonitor();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning($"Failed to refresh the connection after a mode switch:\n{ex}");
+        }
+    }
+
+    public static async Task RefreshConnection(bool disconnectOnly = false)
     {
         _logger.LogInfo("RefreshConnection: pause/unpause");
 
-        // Pause SW
-        _launchMonitorController.GetType()
-            .InvokeMember("JNCPBMDPIKB", BindingFlags.InvokeMethod | BindingFlags.Public | BindingFlags.Instance,
-                null, _launchMonitorController, [true]);
-
-        // Do not call twice if only want to pause (disconnect)
-        if (!disconnectOnly)
+        if (_launchMonitorController == null)
         {
-            await Task.Delay(200);
+            _logger.LogWarning("Launch monitor controller is not initialized; skipping refresh.");
+            return;
+        }
 
-            // Resume SW
+        try
+        {
+            // Pause SW
             _launchMonitorController.GetType()
                 .InvokeMember("JNCPBMDPIKB", BindingFlags.InvokeMethod | BindingFlags.Public | BindingFlags.Instance,
-                    null, _launchMonitorController, [false]);
+                    null, _launchMonitorController, [true]);
+
+            // Do not call twice if only want to pause (disconnect)
+            if (!disconnectOnly)
+            {
+                await Task.Delay(200);
+
+                // Resume SW
+                _launchMonitorController.GetType()
+                    .InvokeMember("JNCPBMDPIKB", BindingFlags.InvokeMethod | BindingFlags.Public | BindingFlags.Instance,
+                        null, _launchMonitorController, [false]);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning($"Failed to refresh the launch monitor connection:\n{ex}");
         }
     }
 
@@ -319,13 +382,24 @@ internal static class DeviceControls
 
         _logger.LogInfo($"SetHandedness: {handedness}");
 
-        var methodInfo = _launchMonitorWrapper.GetType().GetMethod("JNPKHHIIAGD");
-        var handednessParam = methodInfo.GetParameters()[0];
-        var enumVals = handednessParam.ParameterType.GetEnumValues();
-
         var wasArmed = Armed == true;
         try
         {
+            if (_launchMonitorWrapper == null)
+                throw new InvalidOperationException("Launch monitor wrapper is not initialized.");
+
+            var methodInfo = _launchMonitorWrapper.GetType().GetMethod("JNPKHHIIAGD");
+            if (methodInfo == null)
+                throw new MissingMethodException("JNPKHHIIAGD");
+
+            var parameters = methodInfo.GetParameters();
+            if (parameters.Length == 0)
+                throw new InvalidOperationException("JNPKHHIIAGD has no parameters.");
+
+            var enumVals = parameters[0].ParameterType.GetEnumValues();
+            if (enumVals.Length < 2)
+                throw new InvalidOperationException("Handedness enum has fewer than two values.");
+
             DisarmMonitor();
             switch (handedness)
             {
@@ -368,8 +442,9 @@ internal static class DeviceControls
                 null, _launchMonitorWrapper, null);
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            _logger.LogWarning($"Failed to soft reset the network:\n{ex}");
             return false;
         }
     }

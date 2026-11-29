@@ -6,22 +6,22 @@
 1. [What is OpenSkyPlus](#what-is-openskyplus)
 2. [How to Use](#how-to-use)
 3. [Contributing](#contributing)
-4. [App FAQ](#faq)
+4. [FAQ](#faq)
 <br>
 <br>
 <a id="what-is-openskyplus"></a>
 
 ### What is OpenSkyPlus
-OpenSkyPlus (OSP) is a framework for integrating C#-based golf simulator launch monitors to arbritrary simulator software.
+OpenSkyPlus (OSP) is a framework for integrating C#-based golf simulator launch monitors to arbitrary simulator software.
 
 Currently this framework only supports one launch monitor and one simulator, but can easily be expanded to others.
 
 
 OSP is written in C#. It uses [BepInEx](https://github.com/BepInEx/BepInEx) 5.4.22 framework backed by [Unity-Doorstop](https://github.com/NeighTools/UnityDoorstop) for code injection.
 
-Ball and club data is taken from Unity and passed to arbritrary plugins for use in other applications.
+Ball and club data is taken from Unity and passed to arbitrary plugins for use in other applications.
 
-Currently there is one plugin written for OSP, [GSPro4OSP](https://github.com/OpenSkyPlus/OpenSkyPlus/GSPro4OSP). It is recommended to use this project as an example for adding more plugins.
+Currently there is one plugin written for OSP, [GSPro4OSP](https://github.com/OpenSkyPlus/GSPro4OSP). It is recommended to use this project as an example for adding more plugins.
 <br>
 <br>
 <br>
@@ -33,7 +33,7 @@ Currently there is one plugin written for OSP, [GSPro4OSP](https://github.com/Op
 <br>
 There is an EXE [installer](https://github.com/OpenSkyPlus/OpenSkyPlus/releases) for non-tech savvy people who just want to play.
 
-When choosing where to install OpenSkyPlus, it will default to 
+When choosing where to install OpenSkyPlus, it will default to
 `C:\Program Files\[Launch Monitor]`
 > [!IMPORTANT]
 > Make sure you change [Launch Monitor] to the directory where you have your launch monitor software installed!
@@ -54,7 +54,7 @@ If you want to get fancy and write your own plugins or contribute, you can submi
 3. Verify your nuget dependencies are correctly downloaded and all files in the lib directory are linked to your project
 4. Compile. You're good to go.
 
-If you are not familiar with BepInEx, it is suggested to [read up on it](https://github.com/BepInEx/BepInEx/wiki) as well as [Harmony](https://github.com/pardeike/Harmony/wiki). It will make things much clearler more quickly. 
+If you are not familiar with BepInEx, it is suggested to [read up on it](https://github.com/BepInEx/BepInEx/wiki) as well as [Harmony](https://github.com/pardeike/Harmony/wiki). It will make things much clearer more quickly.
 BepInEx has its own extension of Harmony, but the OG wiki is the best source for learning the concepts of it.
 <br>
 <br>
@@ -69,7 +69,7 @@ Some of the high priority items to do are as below:
 
 - [ ] Validate units of measurement from the launch monitor (especially putting)
 - [ ] Add additional club measurements
-- [ ] Stability and relisency of framework
+- [ ] Stability and resiliency of framework
 - [ ] Increase performance
 <br>
 <br>
@@ -110,16 +110,16 @@ There, you can submit issues by including your debugging log and someone will he
 *Locate the OSP config file (C:\Program Files\\[Launch Monitor]\BepInEx\plugins\OpenSkyPlus\settings.cfg)*
 *Change ```LogLevel = Info``` to ```LogLevel = Debug```*
 *Restart your launch monitor software, recreate your issue, then open the log file (C:\Program Files\[Launch Monitor]\BepInEx\plugins\OpenSkyPlus\Log.txt)*
-*Send it with your bug description..*
+*Send it with your bug description.*
 <br>
 <br>
 **Q. What do the other settings do?**
 <br>
 *A.*
 
-*Most items are self explainatory except:*
+*Most items are self explanatory except:*
 
-- *```LaunchMonitor``` is the name of the launch monitor brand you're using and should be in PascalCase (JustLikeThis). 
+- *```LaunchMonitor``` is the name of the launch monitor brand you're using and should be in PascalCase (JustLikeThis).
 This is to avoid OSP using any trademarked names in the codebase.*
 
 - *```ShotConfidence``` is how aggressive OSP will be in discarding "junk" shots or misreads from the monitor.*
@@ -130,7 +130,7 @@ This is to avoid OSP using any trademarked names in the codebase.*
 <br>
 ***Strict*** *will report nearly any ball movement whatsoever.*
 <br>
-***Normal*** *is inbetwen and recommended.*
+***Normal*** *is in between and recommended.*
 
 *Plugins should have their own configurations and are typically located in the root of the plugin folder.*
 

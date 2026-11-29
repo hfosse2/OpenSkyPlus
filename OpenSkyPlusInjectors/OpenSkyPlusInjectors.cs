@@ -68,16 +68,24 @@ public static class OpenSkyPlusApiInjector
             _logger.LogDebug("Device Ready");
             MessageDeviceReady?.Invoke(_logger);
             MessageMonitorConnected?.Invoke();
-            if (DeviceControls.Armed is false)
+            if (DeviceControls.Armed == true)
                 DeviceControls.DisarmMonitor();
         }
-        catch
+        catch (Exception ex)
         {
+            _logger.LogWarning($"Device ready check failed:\n{ex}");
             if (_deviceReady)
             {
                 _deviceReady = false;
                 _logger.LogDebug("Device Disconnected");
-                MessageMonitorDisconnected?.Invoke();
+                try
+                {
+                    MessageMonitorDisconnected?.Invoke();
+                }
+                catch (Exception invokeEx)
+                {
+                    _logger.LogWarning($"Failed to notify subscribers of disconnect:\n{invokeEx}");
+                }
             }
         }
     }
@@ -102,7 +110,15 @@ public static class OpenSkyPlusApiInjector
 
     private static void DeviceDisconnectedPostFixPatch()
     {
-        MessageMonitorDisconnected?.Invoke();
+        try
+        {
+            _deviceReady = false;
+            MessageMonitorDisconnected?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning($"Failed to handle device disconnect:\n{ex}");
+        }
     }
 
     private static void DeviceConnectedPatch()
@@ -126,8 +142,20 @@ public static class OpenSkyPlusApiInjector
 
     private static void DeviceConnectedPostFixPatch(ref object __result)
     {
-        var value = (int)Convert.ChangeType(__result, Enum.GetUnderlyingType(__result.GetType()));
-        if (value == 0) MessageMonitorConnected?.Invoke();
+        try
+        {
+            if (__result == null) return;
+
+            var resultType = __result.GetType();
+            if (!resultType.IsEnum) return;
+
+            var value = (int)Convert.ChangeType(__result, Enum.GetUnderlyingType(resultType));
+            if (value == 0) MessageMonitorConnected?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning($"Failed to handle device connect:\n{ex}");
+        }
     }
 
     private static void ShotDataInjector()
@@ -145,11 +173,25 @@ public static class OpenSkyPlusApiInjector
         }
 
         _logger.LogDebug("Shot data patch successfully applied");
-        MessageOpenSkyPlusReady?.Invoke();
+        try
+        {
+            MessageOpenSkyPlusReady?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning($"Failed to notify subscribers of API ready:\n{ex}");
+        }
     }
 
-    private static void ShotDataPostFixPatch(object IJHAAAHONOE)
+    private static void ShotDataPostFixPatch(object __0)
     {
-        MessageNewShot?.Invoke(IJHAAAHONOE);
+        try
+        {
+            MessageNewShot?.Invoke(__0);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning($"Failed to handle shot data:\n{ex}");
+        }
     }
 }

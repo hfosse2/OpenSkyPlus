@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using TMPro;
@@ -21,19 +22,34 @@ public class OpenSkyPlusUi : MonoBehaviour
     private static Canvas _canvas;
     private static GameObject _openSkyPlusUiObject;
     private static bool _pluginLoaded;
+    private static bool _uiCreated;
+    private static readonly List<GameObject> _monitorButtons = new();
 
     public static async void Initialize()
     {
-        // Wait for App UI to be loaded first            
-        await Task.Delay(1000);
-        _openSkyPlusUiObject = new GameObject("OpenSkyPlusUi");
-        _openSkyPlusUiObject.AddComponent<OpenSkyPlusUi>();
-        DontDestroyOnLoad(_openSkyPlusUiObject);
+        try
+        {
+            // Wait for App UI to be loaded first
+            await Task.Delay(1000);
+
+            // Guard against initializing the UI more than once.
+            if (_openSkyPlusUiObject != null) return;
+
+            _openSkyPlusUiObject = new GameObject("OpenSkyPlusUi");
+            _openSkyPlusUiObject.AddComponent<OpenSkyPlusUi>();
+            DontDestroyOnLoad(_openSkyPlusUiObject);
+        }
+        catch (Exception ex)
+        {
+            // async void methods swallow exceptions; surface them instead.
+            Console.Error.WriteLine($"Failed to initialize the OpenSkyPlus UI: {ex}");
+        }
     }
 
     private void OnEnable()
     {
         SceneManager.activeSceneChanged += OnSceneChanged;
+        CreateUi();
     }
 
     private void OnDisable()
@@ -41,13 +57,80 @@ public class OpenSkyPlusUi : MonoBehaviour
         SceneManager.activeSceneChanged -= OnSceneChanged;
     }
 
+    private void OnDestroy()
+    {
+        // Unsubscribe so the static events don't keep this destroyed object alive.
+        OpenSkyPlusApiInjector.MessageOpenSkyPlusReady -= OnApiReady;
+        OpenSkyPlusPluginLoader.MessagePluginLoaded -= OnPluginLoaded;
+        OpenSkyPlusApiInjector.MessageMonitorDisconnected -= OnMonitorDisconnected;
+        OpenSkyPlusApiInjector.MessageMonitorConnected -= OnMonitorConnected;
+    }
+
     private static void OnSceneChanged(Scene oldScene, Scene newScene)
     {
-        if (_canvas == null) CreateUi();
+        CreateUi();
+    }
+
+    private static void SetStatusCircleColor(Color color)
+    {
+        var circleImage = _statusCircle != null ? _statusCircle.GetComponent<Image>() : null;
+        if (circleImage != null) circleImage.color = color;
+    }
+
+    // Yellow until a plugin is loaded, then green.
+    private static void SetConnectedStatusColor()
+    {
+        SetStatusCircleColor(_pluginLoaded ? Color.green : Color.yellow);
+    }
+
+    private static void OnApiReady()
+    {
+        SetConnectedStatusColor();
+    }
+
+    private static void OnPluginLoaded()
+    {
+        _pluginLoaded = true;
+        SetConnectedStatusColor();
+    }
+
+    private static void OnMonitorConnected()
+    {
+        SetMonitorButtonsActive(true);
+        SetConnectedStatusColor();
+    }
+
+    private static void OnMonitorDisconnected()
+    {
+        SetMonitorButtonsActive(false);
+        SetStatusCircleColor(Color.red);
+    }
+
+    private static void SetMonitorButtonsActive(bool active)
+    {
+        foreach (var button in _monitorButtons)
+            if (button != null)
+                button.SetActive(active);
+    }
+
+    private static bool IsMonitorConnected()
+    {
+        try
+        {
+            return OpenSkyPlusApi.IsLoaded() && OpenSkyPlusApi.GetInstance().IsConnected();
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static void CreateUi()
     {
+        // Only build the UI once; the canvas survives scene loads.
+        if (_uiCreated) return;
+        _uiCreated = true;
+
         _canvas = new GameObject("OpenSkyPlusCanvas").AddComponent<Canvas>();
         DontDestroyOnLoad(_canvas);
         _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -55,34 +138,18 @@ public class OpenSkyPlusUi : MonoBehaviour
         _canvas.gameObject.AddComponent<CanvasScaler>();
         _canvas.gameObject.AddComponent<GraphicRaycaster>();
 
+        // Seed existing state, in case events fired before the UI was created.
+        _pluginLoaded = OpenSkyPlusPluginLoader.IsPluginLoaded;
+
         var statusBox = CreateStatusBox(_canvas.transform);
         var horzLayout = statusBox.GetComponent<HorizontalLayoutGroup>();
         _statusCircle = CreateStatusCircle(horzLayout.transform);
-        OpenSkyPlusApiInjector.MessageOpenSkyPlusReady += () =>
-        {
-            if (_statusCircle == null) return;
-            var circleImage = _statusCircle.GetComponent<Image>();
-            circleImage.color = _pluginLoaded ? Color.green : Color.yellow;
-        };
-        OpenSkyPlusPluginLoader.MessagePluginLoaded += () =>
-        {
-            _pluginLoaded = true;
-            if (_statusCircle == null) return;
-            var circleImage = _statusCircle.GetComponent<Image>();
-            circleImage.color = Color.green;
-        };
-        OpenSkyPlusApiInjector.MessageMonitorDisconnected += () =>
-        {
-            if (_statusCircle == null) return;
-            var circleImage = _statusCircle.GetComponent<Image>();
-            circleImage.color = Color.red;
-        };
-        OpenSkyPlusApiInjector.MessageMonitorConnected += () =>
-        {
-            if (_statusCircle == null) return;
-            var circleImage = _statusCircle.GetComponent<Image>();
-            circleImage.color = _pluginLoaded ? Color.green : Color.yellow;
-        };
+
+        OpenSkyPlusApiInjector.MessageOpenSkyPlusReady += OnApiReady;
+        OpenSkyPlusPluginLoader.MessagePluginLoaded += OnPluginLoaded;
+        OpenSkyPlusApiInjector.MessageMonitorDisconnected += OnMonitorDisconnected;
+        OpenSkyPlusApiInjector.MessageMonitorConnected += OnMonitorConnected;
+
         _modeText = CreateModeText(horzLayout.transform);
 
         CreateOspImage(horzLayout.transform);
@@ -124,7 +191,10 @@ public class OpenSkyPlusUi : MonoBehaviour
         layoutElement.preferredWidth = 40;
 
         var circleRenderer = circle.AddComponent<UiCircle>();
-        circleRenderer.color = OpenSkyPlusApi.IsLoaded() ? Color.green : Color.red;
+        // Red while disconnected, yellow until a plugin loads, then green.
+        circleRenderer.color = IsMonitorConnected()
+            ? _pluginLoaded ? Color.green : Color.yellow
+            : Color.red;
 
         return circle;
     }
@@ -147,8 +217,8 @@ public class OpenSkyPlusUi : MonoBehaviour
 
     private static GameObject CreateModeText(Transform parent)
     {
-        var modeText = new GameObject(" ", typeof(RectTransform));
-        modeText.transform.SetParent(parent, true);
+        var modeText = new GameObject("ModeText", typeof(RectTransform));
+        modeText.transform.SetParent(parent, false);
 
         var layoutElement = modeText.AddComponent<LayoutElement>();
         layoutElement.preferredWidth = 100;
@@ -157,22 +227,35 @@ public class OpenSkyPlusUi : MonoBehaviour
         tmp.text = "Normal";
         tmp.color = Color.white;
         tmp.enableAutoSizing = true;
-        tmp.horizontalAlignment = HorizontalAlignmentOptions.Center | HorizontalAlignmentOptions.Left;
+        tmp.horizontalAlignment = HorizontalAlignmentOptions.Center;
         tmp.verticalAlignment = VerticalAlignmentOptions.Middle;
         tmp.enableWordWrapping = false;
-        // Get paths to OS Fonts
-        string[] fontPaths = Font.GetPathsToOSFonts();
-        // Create new font object from one of those paths
-        var font = fontPaths.Where(f => f.ToLowerInvariant().Contains("arial.ttf")).First();
-        Font osFont = new Font(font);
-        // Create new dynamic font asset
-        TMP_FontAsset fontAsset = TMP_FontAsset.CreateFontAsset(osFont, 90, 9, GlyphRenderMode.SDFAA, 1024, 1024);
-        tmp.font = fontAsset;
+
+        // Build a dynamic TMP font asset from an OS font, falling back gracefully if none is found.
+        try
+        {
+            var fontPath = Font.GetPathsToOSFonts()
+                .FirstOrDefault(f => f.ToLowerInvariant().Contains("arial.ttf"));
+            var osFont = fontPath != null
+                ? new Font(fontPath)
+                : Font.CreateDynamicFontFromOSFont("Arial", 90);
+
+            if (osFont != null)
+            {
+                var fontAsset = TMP_FontAsset.CreateFontAsset(osFont, 90, 9, GlyphRenderMode.SDFAA, 1024, 1024);
+                if (fontAsset != null) tmp.font = fontAsset;
+            }
+        }
+        catch (Exception ex)
+        {
+            LogToConsole($"Could not load an OS font for the mode text: {ex.Message}");
+        }
 
         var rectTransform = modeText.GetComponent<RectTransform>();
         rectTransform.anchorMin = new Vector2(1f / 3f, 0);
         rectTransform.anchorMax = new Vector2(2f / 3f, 0);
-        rectTransform.sizeDelta = new Vector2(0, parent.GetComponent<RectTransform>().sizeDelta.y);
+        var parentRect = parent.GetComponent<RectTransform>();
+        rectTransform.sizeDelta = new Vector2(0, parentRect != null ? parentRect.sizeDelta.y : 0);
         rectTransform.pivot = new Vector2(0, 0);
 
         return modeText;
@@ -267,38 +350,40 @@ public class OpenSkyPlusUi : MonoBehaviour
 
             var buttonImage = buttonObj.GetComponent<Image>();
             buttonImage.color = Color.gray;
-            Lazy<OpenSkyPlusApi> apiInstance = new(() => OpenSkyPlusApi.GetInstance());
-            buttonObj.SetActive(apiInstance.IsValueCreated);
 
             var buttonText = buttonTexts[i];
             buttonObj.GetComponent<Button>().onClick.AddListener(() =>
             {
+                if (!OpenSkyPlusApi.IsLoaded()) return;
+
+                var api = OpenSkyPlusApi.GetInstance();
                 switch (buttonText)
                 {
                     case "Force Normal Mode":
-                        apiInstance.Value.SetNormalMode();
+                        api.SetNormalMode();
                         break;
                     case "Force Putting Mode":
-                        apiInstance.Value.SetPuttingMode();
+                        api.SetPuttingMode();
                         break;
                     case "Force Monitor Arm":
-                        apiInstance.Value.ReadyForNextShot();
+                        api.ReadyForNextShot();
                         break;
                     case "Resend Last Shot":
-                        apiInstance.Value.ReplayLastShot();
+                        api.ReplayLastShot();
                         break;
                     case "Toggle Left/Right":
-                        apiInstance.Value.ToggleHandedness();
+                        api.ToggleHandedness();
                         break;
                     case "Soft Network Reset":
-                        apiInstance.Value.SoftNetworkReset();
+                        api.SoftNetworkReset();
                         break;
                 }
             });
 
-            // Only enable when the device is connected
-            OpenSkyPlusApiInjector.MessageMonitorConnected += () => { buttonObj.SetActive(true); };
-            OpenSkyPlusApiInjector.MessageMonitorDisconnected += () => { buttonObj.SetActive(false); };
+            // Only enable when the device is connected. The state is refreshed by
+            // OnMonitorConnected/OnMonitorDisconnected.
+            _monitorButtons.Add(buttonObj);
+            buttonObj.SetActive(IsMonitorConnected());
         }
     }
 

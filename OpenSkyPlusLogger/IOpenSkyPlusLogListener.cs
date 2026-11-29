@@ -11,10 +11,31 @@ public class OpenSkyPlusLogListener : ILogListener
     public OpenSkyPlusLogListener(string localPath, LogLevel logLevel = LogLevel.Info)
     {
         LogLevel = logLevel;
-        Utility.TryOpenFileStream(Path.Combine(Paths.BepInExRootPath, localPath), FileMode.Create, out var fileStream,
-            share: FileShare.Read, access: FileAccess.Write);
+
+        var fullPath = Path.IsPathRooted(localPath)
+            ? localPath
+            : Path.Combine(Paths.BepInExRootPath, localPath);
+
+        if (!Utility.TryOpenFileStream(fullPath, FileMode.Create, out var fileStream,
+                share: FileShare.Read, access: FileAccess.Write))
+        {
+            Console.Error.WriteLine($"Could not open log file at {fullPath}; file logging is disabled.");
+            LogWriter = TextWriter.Null;
+            return;
+        }
+
         LogWriter = TextWriter.Synchronized(new StreamWriter(fileStream, Utility.UTF8NoBom));
-        FlushTimer = new Timer(o => { LogWriter?.Flush(); }, null, 2000, 2000);
+        FlushTimer = new Timer(_ =>
+        {
+            try
+            {
+                LogWriter?.Flush();
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"Failed to flush log file: {ex.Message}");
+            }
+        }, null, 2000, 2000);
     }
 
     public LogLevel LogLevel { get; set; }
@@ -26,15 +47,57 @@ public class OpenSkyPlusLogListener : ILogListener
         if (eventArgs.Source.SourceName != PluginInfo.PLUGIN_GUID || LogLevel < eventArgs.Level)
             return;
 
-        OpenSkyPlusUi.LogToConsole(FormatLogLine(eventArgs)); // Logs to the UI console
-        LogWriter.WriteLine(FormatLogLine(eventArgs)); // Logs to disk
+        var line = FormatLogLine(eventArgs);
+
+        try
+        {
+            OpenSkyPlusUi.LogToConsole(line);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Failed to write to the UI console: {ex.Message}");
+        }
+
+        try
+        {
+            LogWriter?.WriteLine(line);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Failed to write to the log file: {ex.Message}");
+        }
     }
 
     public void Dispose()
     {
-        FlushTimer?.Dispose();
-        LogWriter?.Flush();
-        LogWriter?.Dispose();
+        GC.SuppressFinalize(this);
+
+        try
+        {
+            FlushTimer?.Dispose();
+        }
+        catch
+        {
+            // ignore
+        }
+
+        try
+        {
+            LogWriter?.Flush();
+        }
+        catch
+        {
+            // ignore
+        }
+
+        try
+        {
+            LogWriter?.Dispose();
+        }
+        catch
+        {
+            // ignore
+        }
     }
 
     private string FormatLogLine(LogEventArgs logEventArgs)

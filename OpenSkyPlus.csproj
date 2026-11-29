@@ -11,16 +11,22 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
 
+  <!--
+    These folders are compiled via the shared .projitems imports below, so exclude
+    them from the SDK's default recursive glob to avoid CS2002 (duplicate source).
+    OpenSkyPlusLogger, OpenSkyPlusPlugin and OpenSkyPlusInjectors are intentionally
+    NOT excluded here as they are compiled through the default glob.
+  -->
   <ItemGroup>
+    <Compile Remove="AbstractOpenSkyPlusApi\**" />
     <Compile Remove="OpenSkyPlusAPI\**" />
     <Compile Remove="OpenSkyPlusConfiguration\**" />
-    <Compile Remove="OpenSkyPlusInjector\**" />
+    <EmbeddedResource Remove="AbstractOpenSkyPlusApi\**" />
     <EmbeddedResource Remove="OpenSkyPlusAPI\**" />
     <EmbeddedResource Remove="OpenSkyPlusConfiguration\**" />
-    <EmbeddedResource Remove="OpenSkyPlusInjector\**" />
+    <None Remove="AbstractOpenSkyPlusApi\**" />
     <None Remove="OpenSkyPlusAPI\**" />
     <None Remove="OpenSkyPlusConfiguration\**" />
-    <None Remove="OpenSkyPlusInjector\**" />
   </ItemGroup>
 
   <ItemGroup>

@@ -26,6 +26,9 @@ public partial class OpenSkyPlus : BaseUnityPlugin
         Log.LogDebug("Initialize Api Subscriber");
         ApiSubscriber.Initialize();
 
+        Log.LogDebug("Initialize plugin loader");
+        OpenSkyPlusPluginLoader.Initialize(OpenSkyPlusConfiguration.Config.AppSettings.PluginPath);
+
         Log.LogDebug("Checking to see if the device is ready before loading the Api");
         OpenSkyPlusApiInjector.Initialize(Log); // Api will initialize automatically when the device is ready
 
@@ -34,9 +37,12 @@ public partial class OpenSkyPlus : BaseUnityPlugin
 
         Log.LogInfo("OpenSkyPlus Framework Successfully Loaded");
 
-        Log.LogDebug("Initialize plugin loader");
-        OpenSkyPlusPluginLoader.Initialize(OpenSkyPlusConfiguration.Config.AppSettings.PluginPath);
-
         Log.LogInfo("Waiting for launch monitor to come online...");
+    }
+
+    private void OnDestroy()
+    {
+        // Release resources held by the custom logger (and its file handle).
+        OpenSkyPlusLoggerInitializer.Shutdown();
     }
 }

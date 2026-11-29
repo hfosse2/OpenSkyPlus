@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Text.Json;
 
@@ -14,6 +15,9 @@ public abstract class AbstractOpenSkyPlusApi
     private Action _onNotReady = () => { };
     private Action _onReady = () => { };
     private Action _onShot = () => { };
+
+    private readonly HashSet<string> _pendingActions = new();
+    private readonly Dictionary<string, Action> _registeredActions = new();
 
     public string PluginName = "My Plugin";
 
@@ -84,15 +88,16 @@ public abstract class AbstractOpenSkyPlusApi
 
     private void Init(object apiInstance)
     {
-        try
-        {
-            _apiInstance = apiInstance;
-        }
-        catch
-        {
+        if (apiInstance == null)
             throw new Exception("Could not find OpenSkyPlus Api.\nThis plugin is " +
                                 "not meant to be run in isolation. Please see documentation.");
-        }
+
+        _apiInstance = apiInstance;
+
+        // Replay actions that were assigned before Init was called.
+        var pending = new List<string>(_pendingActions);
+        _pendingActions.Clear();
+        foreach (var action in pending) RegisterAction(action);
     }
 
     /// <summary>
@@ -126,7 +131,7 @@ public abstract class AbstractOpenSkyPlusApi
     /// </summary>
     public virtual bool SetNormalMode()
     {
-        return (bool?)_apiInstance.GetType()
+        return (bool?)_apiInstance?.GetType()
             .GetMethod("SetNormalMode", BindingFlags.Public | BindingFlags.Instance)?
             .Invoke(_apiInstance, null) ?? false;
     }
@@ -136,7 +141,7 @@ public abstract class AbstractOpenSkyPlusApi
     /// </summary>
     public virtual bool SetPuttingMode()
     {
-        return (bool?)_apiInstance.GetType()
+        return (bool?)_apiInstance?.GetType()
             .GetMethod("SetPuttingMode", BindingFlags.Public | BindingFlags.Instance)?
             .Invoke(_apiInstance, null) ?? false;
     }
@@ -147,9 +152,6 @@ public abstract class AbstractOpenSkyPlusApi
     public virtual int GetBatteryLevel()
     {
         throw new NotImplementedException("Battery level not yet implemented");
-        return (int)_apiInstance.GetType()
-            .GetMethod("GetBatteryLevel", BindingFlags.Public | BindingFlags.Instance)
-            .Invoke(_apiInstance, null);
     }
 
     /// <summary>
@@ -158,9 +160,6 @@ public abstract class AbstractOpenSkyPlusApi
     public virtual bool IsCharging()
     {
         throw new NotImplementedException("Charging status not yet implemented");
-        return (bool)_apiInstance.GetType()
-            .GetMethod("IsCharging", BindingFlags.Public | BindingFlags.Instance)
-            .Invoke(_apiInstance, null);
     }
 
     /// <summary>
@@ -168,7 +167,7 @@ public abstract class AbstractOpenSkyPlusApi
     /// </summary>
     public virtual ShotMode GetShotMode()
     {
-        return (ShotMode?)_apiInstance.GetType()
+        return (ShotMode?)_apiInstance?.GetType()
             .GetMethod("GetShotMode", BindingFlags.Public | BindingFlags.Instance)?
             .Invoke(_apiInstance, null) ?? ShotMode.Normal;
     }
@@ -180,7 +179,7 @@ public abstract class AbstractOpenSkyPlusApi
     {
         try
         {
-            var shot = _apiInstance.GetType()
+            var shot = _apiInstance?.GetType()
                 .GetMethod("GetLastShot", BindingFlags.Public | BindingFlags.Instance)?
                 .Invoke(_apiInstance, null);
 
@@ -199,7 +198,7 @@ public abstract class AbstractOpenSkyPlusApi
     /// </summary>
     public virtual bool ReadyForNextShot()
     {
-        return (bool?)_apiInstance.GetType()
+        return (bool?)_apiInstance?.GetType()
             .GetMethod("ReadyForNextShot", BindingFlags.Public | BindingFlags.Instance)?
             .Invoke(_apiInstance, null) ?? false;
     }
@@ -218,24 +217,39 @@ public abstract class AbstractOpenSkyPlusApi
         }
         catch (Exception ex)
         {
-            throw new Exception($"Logging to OpenSkyPlus failed:\n{ex}");
+            // Logging must never throw into plugin code.
+            Console.Error.WriteLine($"Logging to OpenSkyPlus failed:\n{ex}");
         }
     }
 
     public void RegisterAction(string action)
     {
+        if (_apiInstance == null)
+        {
+            _pendingActions.Add(action);
+            return;
+        }
+
         try
         {
-            if (_apiInstance == null)
+            var actionField = typeof(AbstractOpenSkyPlusApi)
+                .GetField(action, BindingFlags.NonPublic | BindingFlags.Instance);
+            if (actionField == null)
+            {
+                LogToOpenSkyPlus($"Could not find action field '{action}'", LogLevels.Warning);
                 return;
-            var oksActionField = _apiInstance?.GetType().BaseType
-                ?.GetField(action, BindingFlags.NonPublic | BindingFlags.Instance);
-            var instanceActionField =
-                GetType().BaseType?.GetField(action, BindingFlags.NonPublic | BindingFlags.Instance);
-            var oksAction = (Action)oksActionField?.GetValue(_apiInstance);
-            var instanceAction = (Action)instanceActionField?.GetValue(this);
-            var combinedAction = (Action)Delegate.Combine(oksAction, instanceAction);
-            oksActionField?.SetValue(_apiInstance, combinedAction);
+            }
+
+            var hostAction = (Action)actionField.GetValue(_apiInstance);
+            var pluginAction = (Action)actionField.GetValue(this);
+
+            // Replace a previously registered handler rather than stacking duplicates.
+            if (_registeredActions.TryGetValue(action, out var previous))
+                hostAction = (Action)Delegate.Remove(hostAction, previous);
+
+            var combinedAction = (Action)Delegate.Combine(hostAction, pluginAction);
+            actionField.SetValue(_apiInstance, combinedAction);
+            _registeredActions[action] = pluginAction;
         }
         catch (Exception ex)
         {
@@ -245,31 +259,52 @@ public abstract class AbstractOpenSkyPlusApi
 
     public virtual Handedness? GetHandedness()
     {
-        return (Handedness?)_apiInstance.GetType()
-            .GetMethod("GetHandedness", BindingFlags.Public | BindingFlags.Instance)?
-            .Invoke(_apiInstance, null) ?? null;
+        try
+        {
+            var result = _apiInstance?.GetType()
+                .GetMethod("GetHandedness", BindingFlags.Public | BindingFlags.Instance)?
+                .Invoke(_apiInstance, null);
+            return result is Handedness handedness ? handedness : null;
+        }
+        catch (Exception ex)
+        {
+            LogToOpenSkyPlus($"Failed to get handedness:\n{ex}", LogLevels.Warning);
+            return null;
+        }
     }
 
     public virtual Handedness? SetHandedness(Handedness handedness)
     {
-        // Need type conversion from abtract type to OSP type
-        var methodInfo = _apiInstance.GetType().GetMethod("SetHandedness");
-        var handednessParam = methodInfo.GetParameters()[0];
-        var enumVals = handednessParam.ParameterType.GetEnumValues();
+        try
+        {
+            var methodInfo = _apiInstance?.GetType()
+                .GetMethod("SetHandedness", BindingFlags.Public | BindingFlags.Instance);
+            if (methodInfo == null) return null;
 
-        // Would be cleaner to have a mapping pis this is good enough since enums have same values in both implementation
-        return (Handedness?)_apiInstance.GetType()
-            .GetMethod("SetHandedness", BindingFlags.Public | BindingFlags.Instance)?
-            .Invoke(_apiInstance, [enumVals.GetValue((int)handedness)]) ?? null;
+            var parameters = methodInfo.GetParameters();
+            if (parameters.Length == 0) return null;
+
+            var enumVals = parameters[0].ParameterType.GetEnumValues();
+            var index = (int)handedness;
+            if (index < 0 || index >= enumVals.Length) return null;
+
+            var result = methodInfo.Invoke(_apiInstance, [enumVals.GetValue(index)]);
+            return result is Handedness newHandedness ? newHandedness : null;
+        }
+        catch (Exception ex)
+        {
+            LogToOpenSkyPlus($"Failed to set handedness:\n{ex}", LogLevels.Warning);
+            return null;
+        }
     }
 }
 
 public class ShotData
 {
-    public virtual BallPositions BallPosition { get; set; }
-    public virtual ClubData Club { get; set; }
-    public virtual LaunchData Launch { get; set; }
-    public virtual SpinData Spin { get; set; }
+    public virtual BallPositions BallPosition { get; set; } = BallPositions.Unknown;
+    public virtual ClubData Club { get; set; } = new();
+    public virtual LaunchData Launch { get; set; } = new();
+    public virtual SpinData Spin { get; set; } = new();
 }
 
 public class ClubData

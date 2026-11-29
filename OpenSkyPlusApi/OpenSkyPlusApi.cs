@@ -4,6 +4,7 @@ using System;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Threading.Tasks;
 
 namespace OpenSkyPlus;
 
@@ -20,13 +21,15 @@ public class OpenSkyPlusApi : AbstractOpenSkyPlusApi
     private static int _batteryLevel;
     private static Handedness _handedness = Handedness.Right;
 
-    private static readonly Lazy<OpenSkyPlusApi> Instance = new(() => new OpenSkyPlusApi());
+    private static readonly object InstanceLock = new();
+    private static OpenSkyPlusApi _instance;
     private readonly OpenSkyPlusConfiguration.Configuration _config = OpenSkyPlusConfiguration.Config;
 
     private OpenSkyPlusApi()
     {
         DeviceControls.Initialize(_logger);
         DeviceControls.CheckAssemblyAndLicense();
+        _handedness = DeviceControls.HandednessValue ?? Handedness.Right;
         OpenSkyPlusApiInjector.MessageNewShot += ReceiveShot;
         OpenSkyPlusApiInjector.MessageMonitorConnected += Connected_;
         OpenSkyPlusApiInjector.MessageMonitorDisconnected += Disconnected;
@@ -43,7 +46,7 @@ public class OpenSkyPlusApi : AbstractOpenSkyPlusApi
     private static int BatteryLevel
     {
         get => _batteryLevel;
-        set => _batteryLevel = value > 100 ? 100 : value;
+        set => _batteryLevel = value < 0 ? 0 : value > 100 ? 100 : value;
     }
 
     public bool Charging { get; set; } = false;
@@ -58,8 +61,20 @@ public class OpenSkyPlusApi : AbstractOpenSkyPlusApi
 
     public static OpenSkyPlusApi GetInstance(ManualLogSource log = null)
     {
-        if (log != null && !Instance.IsValueCreated) _logger = log;
-        return Instance.Value;
+        if (log != null && _logger == null) _logger = log;
+        if (_instance != null) return _instance;
+
+        lock (InstanceLock)
+        {
+            if (_instance != null) return _instance;
+
+            _logger ??= OpenSkyPlus.Log;
+            if (_logger == null)
+                throw new OpenSkyPlusApiException("OpenSkyPlus logger is not initialized.");
+
+            _instance = new OpenSkyPlusApi();
+            return _instance;
+        }
     }
 
     public static string GetApiVersion()
@@ -69,7 +84,7 @@ public class OpenSkyPlusApi : AbstractOpenSkyPlusApi
 
     public static bool IsLoaded()
     {
-        return Instance.IsValueCreated;
+        return _instance != null;
     }
 
     public override bool IsConnected()
@@ -88,16 +103,14 @@ public class OpenSkyPlusApi : AbstractOpenSkyPlusApi
         {
             if (DeviceControls.Armed == true)
                 return true;
-            if (DeviceControls.ArmMonitor())
-                Ready_();
+
+            return DeviceControls.ArmMonitor();
         }
         catch (Exception ex)
         {
             _logger.LogWarning($"Failed to re-arm the launch monitor: {ex}");
             return false;
         }
-
-        return false;
     }
 
     public override bool SetPuttingMode()
@@ -112,10 +125,9 @@ public class OpenSkyPlusApi : AbstractOpenSkyPlusApi
 
     public bool SetShotMode(ShotMode mode)
     {
-        OpenSkyPlusUi.SetShotMode(mode.ToString());
-
         var newMode = DeviceControls.SetShotMode(mode);
         ShotMode = newMode;
+        OpenSkyPlusUi.SetShotMode(newMode.ToString());
         _logger.LogDebug($"Changing shot mode to {mode}. Result: {ShotMode}");
         return mode == newMode;
     }
@@ -125,9 +137,14 @@ public class OpenSkyPlusApi : AbstractOpenSkyPlusApi
         return ShotMode;
     }
 
-    public void Disconnect()
+    public Task Disconnect()
     {
-        DeviceControls.RefreshConnection(true);
+        return DeviceControls.RefreshConnection(true);
+    }
+
+    public Task Reconnect()
+    {
+        return DeviceControls.RefreshConnection(false);
     }
 
     public void ReplayLastShot()
@@ -170,7 +187,7 @@ public class OpenSkyPlusApi : AbstractOpenSkyPlusApi
         if (Connected)
             return;
 
-        if (DeviceControls.Armed is false)
+        if (DeviceControls.Armed == true)
             DeviceControls.DisarmMonitor();
         Connected = true;
         OnConnect?.Invoke();
@@ -183,6 +200,8 @@ public class OpenSkyPlusApi : AbstractOpenSkyPlusApi
         _logger.LogInfo("Device disconnected");
 
         Connected = false;
+        NotReady();
+        DeviceControls.ResetArmedState();
         OnDisconnect?.Invoke();
     }
 
@@ -312,6 +331,8 @@ public class OpenSkyPlusApi : AbstractOpenSkyPlusApi
         catch (Exception ex)
         {
             _logger.LogWarning($"Failed when parsing shot data from the launch monitor:\n{ex}");
+            if (wasArmed)
+                DeviceControls.ArmMonitor();
         }
     }
 
@@ -322,7 +343,7 @@ public class OpenSkyPlusApi : AbstractOpenSkyPlusApi
 
         float launchConfidence;
 
-        var shotMode = GetInstance().GetShotMode();
+        var shotMode = ShotMode;
         if (shotMode == ShotMode.Putting)
         {
             // club data is not returned in putting mode
@@ -444,7 +465,8 @@ public class OpenSkyPlusApi : AbstractOpenSkyPlusApi
         }
         catch (Exception ex)
         {
-            throw new Exception($"Failed to translate logging request to {_logger.GetType().Name}: {ex}");
+            // Logging must never throw into plugin code.
+            Console.Error.WriteLine($"Failed to translate logging request to {_logger?.GetType().Name}: {ex}");
         }
     }
 
@@ -717,10 +739,11 @@ public class OpenSkyPlusApi : AbstractOpenSkyPlusApi
 
     internal void ToggleHandedness()
     {
-        var newHandedness = _handedness == Handedness.Left ? Handedness.Right : Handedness.Left;
-        var newMode = DeviceControls.SetHandedness(newHandedness);
-        _handedness = newHandedness;
-        _logger.LogDebug($"Changing handedness to {newMode}");
+        var current = DeviceControls.HandednessValue ?? _handedness;
+        var newHandedness = current == Handedness.Left ? Handedness.Right : Handedness.Left;
+        var result = DeviceControls.SetHandedness(newHandedness);
+        if (result.HasValue) _handedness = result.Value;
+        _logger.LogDebug($"Changed handedness to {result}");
     }
 
     internal void SoftNetworkReset()
@@ -740,15 +763,25 @@ public static class ApiSubscriber
             try
             {
                 OpenSkyPlusApi.GetInstance(log);
-                MessageApiLoaded?.Invoke();
             }
             catch (OpenSkyPlusApiException ex)
             {
                 OpenSkyPlus.Log.LogFatal(ex.Message);
+                return;
             }
             catch (Exception ex)
             {
                 OpenSkyPlus.Log.LogFatal($"Failed to create an Api singleton instance: {ex}");
+                return;
+            }
+
+            try
+            {
+                MessageApiLoaded?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                OpenSkyPlus.Log.LogFatal($"Failed to notify Api subscribers: {ex}");
             }
         };
     }
