@@ -366,3 +366,6 @@ FodyWeavers.xsd
 Installer/payload/
 Installer/Output/
 Installer/.cache/
+
+# Local downloads (proprietary launch-monitor installers etc.) - do not commit
+downloads/
