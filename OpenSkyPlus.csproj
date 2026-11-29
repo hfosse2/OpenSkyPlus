@@ -17,16 +17,27 @@
     OpenSkyPlusLogger, OpenSkyPlusPlugin and OpenSkyPlusInjectors are intentionally
     NOT excluded here as they are compiled through the default glob.
   -->
+  <!--
+    These folders are compiled via the shared .projitems imports below, so exclude
+    them from the SDK's default recursive glob to avoid CS2002 (duplicate source).
+    GSPro4OSP is a separate plugin project (GSPro4OSP.csproj) built alongside this
+    one, so its sources must not be compiled into OpenSkyPlus.dll.
+    OpenSkyPlusLogger, OpenSkyPlusPlugin and OpenSkyPlusInjectors are intentionally
+    NOT excluded here as they are compiled through the default glob.
+  -->
   <ItemGroup>
     <Compile Remove="AbstractOpenSkyPlusApi\**" />
     <Compile Remove="OpenSkyPlusAPI\**" />
     <Compile Remove="OpenSkyPlusConfiguration\**" />
+    <Compile Remove="GSPro4OSP\**" />
     <EmbeddedResource Remove="AbstractOpenSkyPlusApi\**" />
     <EmbeddedResource Remove="OpenSkyPlusAPI\**" />
     <EmbeddedResource Remove="OpenSkyPlusConfiguration\**" />
+    <EmbeddedResource Remove="GSPro4OSP\**" />
     <None Remove="AbstractOpenSkyPlusApi\**" />
     <None Remove="OpenSkyPlusAPI\**" />
     <None Remove="OpenSkyPlusConfiguration\**" />
+    <None Remove="GSPro4OSP\**" />
   </ItemGroup>
 
   <ItemGroup>

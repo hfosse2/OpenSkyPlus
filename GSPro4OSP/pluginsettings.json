@@ -1,0 +1,10 @@
+{
+	"PluginSettings" : {
+		"Hostname" : "127.0.0.1",
+		"Port" : 921,
+		"MaxRetries" : -1,
+		"RetryDelay" : 30000,
+		"DistanceToPtMode": 0, // 0: switch based on club list below, <0: never switch, >0: switch based on distance to pin or putter club
+		"PuttingModeClubs": [ "PT" ]
+	}
+}

@@ -7,6 +7,8 @@ Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "OpenSkyPlusLoggerInitialize
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "OpenSkyPlus", "OpenSkyPlus.csproj", "{4985F59F-13B9-4790-92E3-04C13F3BE396}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "GSPro4OSP", "GSPro4OSP\GSPro4OSP.csproj", "{B7C2E4A1-9D3F-4E58-A1C6-7F2B8D9E0A34}"
+EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "OpenSkyPlusPlugin", "OpenSkyPlusPlugin\OpenSkyPlusPlugin.shproj", "{CF968DEB-9218-4469-8BB2-063E5F0F841E}"
 EndProject
 Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "AbstractOpenSkyPlusApi", "AbstractOpenSkyPlusApi\AbstractOpenSkyPlusApi.shproj", "{03716C64-7C66-46B2-BD04-ECD60877984B}"
@@ -29,6 +31,10 @@ Global
 		{4985F59F-13B9-4790-92E3-04C13F3BE396}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{4985F59F-13B9-4790-92E3-04C13F3BE396}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{4985F59F-13B9-4790-92E3-04C13F3BE396}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B7C2E4A1-9D3F-4E58-A1C6-7F2B8D9E0A34}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B7C2E4A1-9D3F-4E58-A1C6-7F2B8D9E0A34}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B7C2E4A1-9D3F-4E58-A1C6-7F2B8D9E0A34}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B7C2E4A1-9D3F-4E58-A1C6-7F2B8D9E0A34}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -43,6 +49,7 @@ Global
 		AbstractOpenSkyPlusApi\AbstractOpenSkyPlusApi.projitems*{4985f59f-13b9-4790-92e3-04c13f3be396}*SharedItemsImports = 5
 		OpenSkyPlusApi\OpenSkyPlusApi.projitems*{4985f59f-13b9-4790-92e3-04c13f3be396}*SharedItemsImports = 5
 		OpenSkyPlusConfiguration\OpenSkyPlusConfiguration.projitems*{4985f59f-13b9-4790-92e3-04c13f3be396}*SharedItemsImports = 5
+		AbstractOpenSkyPlusApi\AbstractOpenSkyPlusApi.projitems*{b7c2e4a1-9d3f-4e58-a1c6-7f2b8d9e0a34}*SharedItemsImports = 5
 		OpenSkyPlusApi\OpenSkyPlusApi.projitems*{bc828735-8d19-4120-aa65-4fa4f2dedd30}*SharedItemsImports = 13
 		OpenSkyPlusPlugin\OpenSkyPlusPlugin.projitems*{cf968deb-9218-4469-8bb2-063e5f0f841e}*SharedItemsImports = 13
 		OpenSkyPlusInjectors\OpenSkyPlusInjectors.projitems*{ddb3abdd-bc06-41be-9d43-7852601c735f}*SharedItemsImports = 13

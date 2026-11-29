@@ -361,3 +361,8 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# OpenSkyPlus installer build artifacts
+Installer/payload/
+Installer/Output/
+Installer/.cache/
