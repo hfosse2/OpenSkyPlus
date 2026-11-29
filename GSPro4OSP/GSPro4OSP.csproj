@@ -4,7 +4,7 @@
     <TargetFramework>netstandard2.0</TargetFramework>
 	<LangVersion>Latest</LangVersion>
 	<Description>A GSPro Plugin for the OpenSkyPlus Framework</Description>
-	<Version>1.1.3</Version>
+	<Version>1.1.4</Version>
 	<Title>GSPro4OSP</Title>
   </PropertyGroup>
 
