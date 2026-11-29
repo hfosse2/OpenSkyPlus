@@ -232,29 +232,54 @@ public abstract class AbstractOpenSkyPlusApi
 
         try
         {
-            var actionField = typeof(AbstractOpenSkyPlusApi)
-                .GetField(action, BindingFlags.NonPublic | BindingFlags.Instance);
-            if (actionField == null)
+            // AbstractOpenSkyPlusApi is a shared source file that is compiled into both
+            // the framework assembly and each plugin assembly, so the host instance and
+            // this plugin instance derive from different System.Type objects that share a
+            // name. Resolve each field against its own runtime type so that the FieldInfo
+            // and the target object always come from the same type (otherwise reflection
+            // throws "field is not a field on the target object").
+            var hostField = FindInstanceField(_apiInstance.GetType(), action);
+            var pluginField = FindInstanceField(GetType(), action);
+            if (hostField == null || pluginField == null)
             {
                 LogToOpenSkyPlus($"Could not find action field '{action}'", LogLevels.Warning);
                 return;
             }
 
-            var hostAction = (Action)actionField.GetValue(_apiInstance);
-            var pluginAction = (Action)actionField.GetValue(this);
+            var hostAction = (Action)hostField.GetValue(_apiInstance);
+            var pluginAction = (Action)pluginField.GetValue(this);
 
             // Replace a previously registered handler rather than stacking duplicates.
             if (_registeredActions.TryGetValue(action, out var previous))
                 hostAction = (Action)Delegate.Remove(hostAction, previous);
 
             var combinedAction = (Action)Delegate.Combine(hostAction, pluginAction);
-            actionField.SetValue(_apiInstance, combinedAction);
+            hostField.SetValue(_apiInstance, combinedAction);
             _registeredActions[action] = pluginAction;
         }
         catch (Exception ex)
         {
             LogToOpenSkyPlus($"Failed to register {action} Action:\n{ex}", LogLevels.Warning);
         }
+    }
+
+    /// <summary>
+    ///     Finds a non-public instance field by walking the type hierarchy. Used instead of
+    ///     <c>typeof(AbstractOpenSkyPlusApi).GetField(...)</c> so that plugins compiled as
+    ///     separate assemblies (each carrying their own copy of this shared source file)
+    ///     resolve the field on the correct runtime type.
+    /// </summary>
+    private static FieldInfo FindInstanceField(Type type, string name)
+    {
+        for (var current = type; current != null; current = current.BaseType)
+        {
+            var field = current.GetField(name,
+                BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+            if (field != null)
+                return field;
+        }
+
+        return null;
     }
 
     public virtual Handedness? GetHandedness()
