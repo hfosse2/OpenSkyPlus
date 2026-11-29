@@ -3,7 +3,7 @@
 ; then compile with:  ISCC.exe OpenSkyPlus.iss
 
 #define MyAppName "OpenSkyPlus"
-#define MyAppVersion "1.1.2"
+#define MyAppVersion "1.1.3"
 #define MyAppPublisher "OpenSkyPlus"
 #define MyAppURL "https://github.com/OpenSkyPlus/OpenSkyPlus"
 
