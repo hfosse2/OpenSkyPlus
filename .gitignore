@@ -369,3 +369,6 @@ Installer/.cache/
 
 # Local downloads (proprietary launch-monitor installers etc.) - do not commit
 downloads/
+
+# Staged deploy bundles produced by scripts/
+dist/
