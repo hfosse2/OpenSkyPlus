@@ -290,19 +290,23 @@ internal static class DeviceControls
         var wasArmed = Armed == true;
         try
         {
-            DisarmMonitor();
+            // Set the shot mode with a single call, with no disarm or pause/resume
+            // around it, so the device actually adopts the mode.
+            object result;
             switch (shotMode)
             {
                 case ShotMode.Putting:
-                    _launchMonitorWrapper.GetType().InvokeMember(
+                    result = _launchMonitorWrapper.GetType().InvokeMember(
                         "CBJNBOIKFIE", BindingFlags.InvokeMethod | BindingFlags.Public | BindingFlags.Instance,
                         null, _launchMonitorWrapper, null);
+                    _logger.LogInfo($"Set putting mode result: {result}");
                     return ShotMode.Putting;
                 case ShotMode.Normal:
                 default:
-                    _launchMonitorWrapper.GetType().InvokeMember(
+                    result = _launchMonitorWrapper.GetType().InvokeMember(
                         "FPFBIPJNOKH", BindingFlags.InvokeMethod | BindingFlags.Public | BindingFlags.Instance,
                         null, _launchMonitorWrapper, null);
+                    _logger.LogInfo($"Set normal mode result: {result}");
                     return ShotMode.Normal;
             }
         }
@@ -396,25 +400,20 @@ internal static class DeviceControls
             if (parameters.Length == 0)
                 throw new InvalidOperationException("JNPKHHIIAGD has no parameters.");
 
-            var enumVals = parameters[0].ParameterType.GetEnumValues();
+            var enumType = parameters[0].ParameterType;
+            // The device enum is ordered Right, Left (with a trailing sentinel).
+            var enumVals = enumType.GetEnumValues();
             if (enumVals.Length < 2)
                 throw new InvalidOperationException("Handedness enum has fewer than two values.");
+            var handednessValue = enumVals.GetValue(handedness == Handedness.Left ? 1 : 0);
 
-            DisarmMonitor();
-            switch (handedness)
-            {
-                case Handedness.Left:
-                    _launchMonitorWrapper.GetType().InvokeMember(
-                        "JNPKHHIIAGD", BindingFlags.InvokeMethod | BindingFlags.Public | BindingFlags.Instance,
-                        null, _launchMonitorWrapper, [enumVals.GetValue(1)]);
-                    break;
-                case Handedness.Right:
-                default:
-                    _launchMonitorWrapper.GetType().InvokeMember(
-                        "JNPKHHIIAGD", BindingFlags.InvokeMethod | BindingFlags.Public | BindingFlags.Instance,
-                        null, _launchMonitorWrapper, [enumVals.GetValue(0)]);
-                    break;
-            }
+            // Set handedness with a single native call and do not disarm around it.
+            // Disarming first appeared to leave the device reporting empty shot
+            // records for left-handed swings.
+            var result = _launchMonitorWrapper.GetType().InvokeMember(
+                "JNPKHHIIAGD", BindingFlags.InvokeMethod | BindingFlags.Public | BindingFlags.Instance,
+                null, _launchMonitorWrapper, [handednessValue]);
+            _logger.LogInfo($"Set handedness to {handedness} ({handednessValue}) result: {result}");
 
             HandednessValue = handedness;
         }
