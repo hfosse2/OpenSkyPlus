@@ -447,4 +447,50 @@ internal static class DeviceControls
             return false;
         }
     }
+
+    /// <summary>
+    ///     Invokes a no-argument method on the launch monitor wrapper by its (build-specific)
+    ///     obfuscated name, returning the raw result or null on any failure.
+    /// </summary>
+    private static object InvokeWrapperMethod(string obfuscatedName)
+    {
+        try
+        {
+            if (_launchMonitorWrapper == null) return null;
+            return _launchMonitorWrapper.GetType().InvokeMember(
+                obfuscatedName, BindingFlags.InvokeMethod | BindingFlags.Public | BindingFlags.Instance,
+                null, _launchMonitorWrapper, null);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogDebug($"Failed to invoke wrapper method {obfuscatedName}: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    ///     Reads read-only device identity/status (firmware, SDK, state, unit type, serial, name)
+    ///     from the launch monitor wrapper. Read-only; safe to call at any time. The obfuscated method
+    ///     names are specific to the supported launch monitor app build (see the reverse-engineering
+    ///     notes) and mirror the pattern already used for mode/handedness.
+    /// </summary>
+    internal static string GetDeviceInfo()
+    {
+        try
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("Device info:");
+            sb.AppendLine($"\tFirmware version: {InvokeWrapperMethod("DABKNBFHGOC")}");
+            sb.AppendLine($"\tSDK version: {InvokeWrapperMethod("PHONMHLBBDF")}");
+            sb.AppendLine($"\tState: {InvokeWrapperMethod("CNMOAIAAFLH")}");
+            sb.AppendLine($"\tUnit type: {InvokeWrapperMethod("EBAGGKEONCH")}");
+            sb.AppendLine($"\tSerial number: {InvokeWrapperMethod("KKKHPPBFPOO")}");
+            sb.AppendLine($"\tBox name: {InvokeWrapperMethod("BLEFODNBMNM")}");
+            return sb.ToString().TrimEnd();
+        }
+        catch (Exception ex)
+        {
+            return $"Failed to read device info: {ex.Message}";
+        }
+    }
 }

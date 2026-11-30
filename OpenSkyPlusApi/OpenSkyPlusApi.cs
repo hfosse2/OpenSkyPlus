@@ -30,6 +30,7 @@ public class OpenSkyPlusApi : AbstractOpenSkyPlusApi
         DeviceControls.Initialize(_logger);
         DeviceControls.CheckAssemblyAndLicense();
         _handedness = DeviceControls.HandednessValue ?? Handedness.Right;
+        _logger.LogInfo(DeviceControls.GetDeviceInfo());
         OpenSkyPlusApiInjector.MessageNewShot += ReceiveShot;
         OpenSkyPlusApiInjector.MessageMonitorConnected += Connected_;
         OpenSkyPlusApiInjector.MessageMonitorDisconnected += Disconnected;
@@ -749,6 +750,13 @@ public class OpenSkyPlusApi : AbstractOpenSkyPlusApi
     internal void SoftNetworkReset()
     {
         DeviceControls.SoftResetNetwork();
+    }
+
+    internal void ShowDeviceInfo()
+    {
+        var info = DeviceControls.GetDeviceInfo();
+        _logger.LogInfo(info);
+        OpenSkyPlusUi.LogToConsole(info);
     }
 }
 

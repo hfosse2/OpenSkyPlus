@@ -318,7 +318,7 @@ public class OpenSkyPlusUi : MonoBehaviour
         string[] buttonTexts =
         [
             "Force Normal Mode", "Force Putting Mode", "Force Monitor Arm", "Resend Last Shot", "Toggle Left/Right",
-            "Soft Network Reset"
+            "Soft Network Reset", "Device Info"
         ];
         var popupRectTransform = _popupConsole.GetComponent<RectTransform>();
         var buttonHeight = popupRectTransform.rect.height / 10;
@@ -376,6 +376,9 @@ public class OpenSkyPlusUi : MonoBehaviour
                         break;
                     case "Soft Network Reset":
                         api.SoftNetworkReset();
+                        break;
+                    case "Device Info":
+                        api.ShowDeviceInfo();
                         break;
                 }
             });
