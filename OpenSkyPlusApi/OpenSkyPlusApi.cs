@@ -30,7 +30,6 @@ public class OpenSkyPlusApi : AbstractOpenSkyPlusApi
         DeviceControls.Initialize(_logger);
         DeviceControls.CheckAssemblyAndLicense();
         _handedness = DeviceControls.HandednessValue ?? Handedness.Right;
-        _logger.LogInfo(DeviceControls.GetDeviceInfo());
         OpenSkyPlusApiInjector.MessageNewShot += ReceiveShot;
         OpenSkyPlusApiInjector.MessageMonitorConnected += Connected_;
         OpenSkyPlusApiInjector.MessageMonitorDisconnected += Disconnected;
@@ -191,6 +190,9 @@ public class OpenSkyPlusApi : AbstractOpenSkyPlusApi
         if (DeviceControls.Armed == true)
             DeviceControls.DisarmMonitor();
         Connected = true;
+        // Log device identity once the monitor is actually connected; the getters
+        // return nothing useful before that.
+        _logger.LogInfo(DeviceControls.GetDeviceInfo());
         OnConnect?.Invoke();
     }
 
@@ -754,9 +756,9 @@ public class OpenSkyPlusApi : AbstractOpenSkyPlusApi
 
     internal void ShowDeviceInfo()
     {
-        var info = DeviceControls.GetDeviceInfo();
-        _logger.LogInfo(info);
-        OpenSkyPlusUi.LogToConsole(info);
+        // The plugin's log listener mirrors every log line into the UI console,
+        // so a single logger call reaches both the console and the log file.
+        _logger.LogInfo(DeviceControls.GetDeviceInfo());
     }
 }
 

@@ -472,25 +472,26 @@ internal static class DeviceControls
     ///     Reads read-only device identity/status (firmware, SDK, state, unit type, serial, name)
     ///     from the launch monitor wrapper. Read-only; safe to call at any time. The obfuscated method
     ///     names are specific to the supported launch monitor app build (see the reverse-engineering
-    ///     notes) and mirror the pattern already used for mode/handedness.
+    ///     notes) and mirror the pattern already used for mode/handedness:
+    ///     DABKNBFHGOC -> firmware version, PHONMHLBBDF -> SDK version, CNMOAIAAFLH -> state,
+    ///     EBAGGKEONCH -> unit type, KKKHPPBFPOO -> serial number, BLEFODNBMNM -> box name.
     /// </summary>
     internal static string GetDeviceInfo()
     {
-        try
-        {
-            var sb = new StringBuilder();
-            sb.AppendLine("Device info:");
-            sb.AppendLine($"\tFirmware version: {InvokeWrapperMethod("DABKNBFHGOC")}");
-            sb.AppendLine($"\tSDK version: {InvokeWrapperMethod("PHONMHLBBDF")}");
-            sb.AppendLine($"\tState: {InvokeWrapperMethod("CNMOAIAAFLH")}");
-            sb.AppendLine($"\tUnit type: {InvokeWrapperMethod("EBAGGKEONCH")}");
-            sb.AppendLine($"\tSerial number: {InvokeWrapperMethod("KKKHPPBFPOO")}");
-            sb.AppendLine($"\tBox name: {InvokeWrapperMethod("BLEFODNBMNM")}");
-            return sb.ToString().TrimEnd();
-        }
-        catch (Exception ex)
-        {
-            return $"Failed to read device info: {ex.Message}";
-        }
+        var sb = new StringBuilder();
+        sb.AppendLine("Device info:");
+        sb.AppendLine($"\tFirmware version: {FormatWrapperValue(InvokeWrapperMethod("DABKNBFHGOC"))}");
+        sb.AppendLine($"\tSDK version: {FormatWrapperValue(InvokeWrapperMethod("PHONMHLBBDF"))}");
+        sb.AppendLine($"\tState: {FormatWrapperValue(InvokeWrapperMethod("CNMOAIAAFLH"))}");
+        sb.AppendLine($"\tUnit type: {FormatWrapperValue(InvokeWrapperMethod("EBAGGKEONCH"))}");
+        sb.AppendLine($"\tSerial number: {FormatWrapperValue(InvokeWrapperMethod("KKKHPPBFPOO"))}");
+        sb.AppendLine($"\tBox name: {FormatWrapperValue(InvokeWrapperMethod("BLEFODNBMNM"))}");
+        return sb.ToString().TrimEnd();
+    }
+
+    private static string FormatWrapperValue(object value)
+    {
+        var text = value?.ToString();
+        return string.IsNullOrEmpty(text) ? "(unknown)" : text;
     }
 }
