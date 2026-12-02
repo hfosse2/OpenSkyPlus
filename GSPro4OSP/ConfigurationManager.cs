@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using Microsoft.Extensions.Configuration;
@@ -48,4 +49,18 @@ public class PluginSettings
     ///     When switching based on clubs, this list is used to switch to Putting mode.
     /// </summary>
     public string[] PuttingModeClubs { get; set; }
+
+    /// <summary>
+    ///     The SkyTrak STSW feed only carries measured club head speed; everything else (path, face,
+    ///     loft, lie) has to be derived. When true (default), GSPro4OSP estimates those from
+    ///     ball flight and the club selected in GSPro, mirroring the "calculated" club data that the
+    ///     Rela app shows for SkyTrak. Set to false to send only the measured head speed.
+    /// </summary>
+    public bool EstimateClubData { get; set; } = true;
+
+    /// <summary>
+    ///     Optional club head specs used for the loft/lie estimate and the ball-flight math, keyed by
+    ///     GSPro club code, e.g. "7I": [34, 62.5] (loft&deg;, lie&deg;). Entries override the built-in defaults.
+    /// </summary>
+    public Dictionary<string, float[]> ClubSpecs { get; set; }
 }

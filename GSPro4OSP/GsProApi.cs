@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using OpenSkyPlusApi;
@@ -9,6 +10,7 @@ internal static class GsProApi
 {
     private static Action<string, LogLevels> _log;
     private static GsPro4Osp _launchMonitorApi;
+    private static string _lastClub = "";
     public static bool InMatch { get; private set; }
 
     public static async Task Initialize(GsPro4Osp launchMonitorApi)
@@ -42,6 +44,8 @@ internal static class GsProApi
                     // DistanceToTarget can legitimately be 0 (e.g. a tap-in), so do not gate on it.
                     if (response?.Player != null)
                     {
+                        if (!string.IsNullOrEmpty(response.Player.Club))
+                            _lastClub = response.Player.Club.Trim().ToUpperInvariant();
                         CalculatePuttingMode(response.Player.Club, response.Player.DistanceToTarget ?? 0);
                         _launchMonitorApi.ReadyForNextShot();
                     }
@@ -157,7 +161,9 @@ internal static class GsProApi
             var clubData = new ClubData();
             var ballData = new BallData();
 
-            clubData.Speed = (shotData.Club?.HeadSpeed ?? 0f) * 2.23694f; // m/s to mph
+            var headSpeedMph = (shotData.Club?.HeadSpeed ?? 0f) * 2.23694f; // m/s to mph
+
+            clubData.Speed = headSpeedMph;
             ballData.HLA = shotData.Launch?.HorizontalAngle ?? 0f;
             ballData.VLA = shotData.Launch?.LaunchAngle ?? 0f;
             ballData.Speed = (shotData.Launch?.TotalSpeed ?? 0f) * 2.23694f; // m/s to mph
@@ -168,6 +174,16 @@ internal static class GsProApi
             ballData.TotalSpin = shotData.Spin?.TotalSpin ?? 0f;
             ballData.SpinAxis = shotData.Spin?.SpinAxis ?? 0f;
 
+            // The SkyTrak STSW feed only measures club head speed. Like the Rela app, derive the rest
+            // of the club metrics from ball flight and the club GSPro reports as selected, so that
+            // GSPro has club data to display instead of blanks.
+            var hasMeasuredClubData = headSpeedMph > 0f && _lastClub != "PT";
+            if (hasMeasuredClubData)
+                clubData.SpeedAtImpact = headSpeedMph; // radar-based club speed is measured at impact
+
+            if (hasMeasuredClubData && ConfigurationManager.Configuration.EstimateClubData)
+                EstimateClubMetrics(clubData, ballData);
+
             var request = new GsProRequest
             {
                 ShotNumber = ShotCounter.Shot,
@@ -175,7 +191,7 @@ internal static class GsProApi
                 BallData = ballData
             };
             request.ShotDataOptions.ContainsBallData = true;
-            request.ShotDataOptions.ContainsClubData = true;
+            request.ShotDataOptions.ContainsClubData = hasMeasuredClubData;
             request.ShotDataOptions.IsHeartBeat = false;
 
             await ConnectionManager.Send(request);
@@ -185,6 +201,112 @@ internal static class GsProApi
             _log?.Invoke($"Failed to send shot data to GSPro:\n{ex}", LogLevels.Warning);
         }
     }
+
+    /// <summary>
+    ///     Derives loft/lie (from the GSPro-selected club's specs) and face/path (from ball flight)
+    ///     so GSPro's club data panel is populated for monitors that, like the classic SkyTrak,
+    ///     only measure club head speed. These are approximations of the same "calculated" club
+    ///     metrics the Rela app sends; fields that cannot be derived from ball flight
+    ///     (attack angle, closure rate, face impact location) are left unset.
+    /// </summary>
+    private static void EstimateClubMetrics(ClubData clubData, BallData ballData)
+    {
+        var hla = ballData.HLA ?? 0f;
+        var backspin = ballData.BackSpin ?? 0f;
+        var sidespin = ballData.SideSpin ?? 0f;
+
+        float loft = 0f, lie = 0f;
+        var hasSpecs = TryGetClubSpecs(_lastClub, out loft, out lie);
+        if (hasSpecs)
+        {
+            clubData.Loft = loft;
+            clubData.Lie = lie;
+        }
+
+        // Only worth deriving face/path when there is meaningful spin to work from.
+        if (backspin * backspin + sidespin * sidespin < 10000f)
+            return;
+
+        // Spin axis tilt off the pure backspin plane: tan(tilt) = sidespin / backspin.
+        var tilt = (float)(Math.Atan2(sidespin, Math.Abs(backspin)) * 180.0 / Math.PI);
+
+        // Spin loft ratio grows with club loft (~2.4 for a driver, ~4.5+ for a wedge).
+        var spr = hasSpecs ? Clamp(2.4f + (loft - 10f) * 0.06f, 2.0f, 5.5f) : 3.0f;
+
+        // Face-to-path is the tilt compressed by the spin loft ratio; the ball's start
+        // direction (HLA) is very close to face-to-target; path follows from both.
+        var faceToPath = Clamp((float)(Math.Atan(Math.Tan(tilt * Math.PI / 180.0) / spr) * 180.0 / Math.PI), -10f, 10f);
+        var faceToTarget = Clamp(hla / 0.9f, -15f, 15f);
+        clubData.FaceToTarget = faceToTarget;
+        clubData.Path = Clamp(faceToTarget - faceToPath, -15f, 15f);
+
+        // Angle of attack cannot be derived from ball-only data (dynamic loft is unknown), and
+        // closure rate / face impact location never can be; those stay unset.
+
+        _log?.Invoke(
+            $"Estimated club data for {_lastClub}: loft={clubData.Loft?.ToString() ?? "-"}, " +
+            $"lie={clubData.Lie?.ToString() ?? "-"}, path={clubData.Path}, faceToTarget={clubData.FaceToTarget}",
+            LogLevels.Debug);
+    }
+
+    private static bool TryGetClubSpecs(string clubCode, out float loft, out float lie)
+    {
+        loft = 0f;
+        lie = 0f;
+        if (string.IsNullOrEmpty(clubCode))
+            return false;
+
+        var specs = ConfigurationManager.Configuration.ClubSpecs;
+        if (specs != null && specs.TryGetValue(clubCode, out var overrideSpecs) &&
+            overrideSpecs != null && overrideSpecs.Length >= 2)
+        {
+            loft = overrideSpecs[0];
+            lie = overrideSpecs[1];
+            return true;
+        }
+
+        if (!DefaultClubSpecs.TryGetValue(clubCode, out var defaults))
+            return false;
+
+        loft = defaults.Loft;
+        lie = defaults.Lie;
+        return true;
+    }
+
+    private static float Clamp(float value, float min, float max) =>
+        value < min ? min : value > max ? max : value;
+
+    // Typical modern set specifications ([loft, lie] in degrees); GSPro club codes.
+    private static readonly Dictionary<string, (float Loft, float Lie)> DefaultClubSpecs = new()
+    {
+        ["DR"] = (10.5f, 56.5f),
+        ["1W"] = (10.5f, 56.5f),
+        ["2W"] = (12.5f, 56.5f),
+        ["3W"] = (15.0f, 56.0f),
+        ["4W"] = (17.0f, 56.5f),
+        ["5W"] = (18.0f, 56.5f),
+        ["6W"] = (20.0f, 57.0f),
+        ["7W"] = (21.0f, 57.5f),
+        ["8W"] = (23.0f, 58.0f),
+        ["9W"] = (24.0f, 58.0f),
+        ["3H"] = (21.0f, 58.5f),
+        ["4H"] = (24.0f, 59.5f),
+        ["5H"] = (27.0f, 60.0f),
+        ["2I"] = (18.0f, 59.0f),
+        ["3I"] = (21.0f, 59.5f),
+        ["4I"] = (24.0f, 60.5f),
+        ["5I"] = (27.0f, 61.0f),
+        ["6I"] = (30.0f, 61.5f),
+        ["7I"] = (34.0f, 62.5f),
+        ["8I"] = (38.0f, 63.0f),
+        ["9I"] = (42.0f, 63.5f),
+        ["PW"] = (45.0f, 63.5f),
+        ["GW"] = (50.0f, 64.0f),
+        ["AW"] = (50.0f, 64.0f),
+        ["SW"] = (55.0f, 64.0f),
+        ["LW"] = (58.0f, 64.0f),
+        ["PT"] = (3.5f, 70.0f)
+    };
 }
 
 public class GsProResponse
