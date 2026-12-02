@@ -273,8 +273,8 @@ internal static class GsProApi
         var rpmPerMph = norms[0][1];
         if (loft <= norms[0][0])
             rpmPerMph = norms[0][1];
-        else if (loft >= norms[^1][0])
-            rpmPerMph = norms[^1][1];
+        else if (loft >= norms[norms.Length - 1][0])
+            rpmPerMph = norms[norms.Length - 1][1];
         else
             for (var i = 1; i < norms.Length; i++)
                 if (loft <= norms[i][0])
