@@ -203,11 +203,12 @@ internal static class GsProApi
     }
 
     /// <summary>
-    ///     Derives loft/lie (from the GSPro-selected club's specs) and face/path (from ball flight)
-    ///     so GSPro's club data panel is populated for monitors that, like the classic SkyTrak,
-    ///     only measure club head speed. These are approximations of the same "calculated" club
-    ///     metrics the Rela app sends; fields that cannot be derived from ball flight
-    ///     (attack angle, closure rate, face impact location) are left unset.
+    ///     Derives loft/lie (from the GSPro-selected club's specs), face/path (from ball flight) and
+    ///     vertical face impact (from the gear-effect backspin deficit) so GSPro's club data panel is
+    ///     populated for monitors that, like the classic SkyTrak, only measure club head speed.
+    ///     These are approximations of the same "calculated" club metrics the Rela app sends; fields
+    ///     that cannot be derived from ball flight (attack angle, closure rate, horizontal impact)
+    ///     are left unset.
     /// </summary>
     private static void EstimateClubMetrics(ClubData clubData, BallData ballData)
     {
@@ -240,13 +241,51 @@ internal static class GsProApi
         clubData.FaceToTarget = faceToTarget;
         clubData.Path = Clamp(faceToTarget - faceToPath, -15f, 15f);
 
-        // Angle of attack cannot be derived from ball-only data (dynamic loft is unknown), and
-        // closure rate / face impact location never can be; those stay unset.
+        // Vertical face impact via the gear effect: strikes below center add backspin, strikes above
+        // center remove it, relative to what the club's loft and the ball speed should produce.
+        if (hasSpecs && backspin > 200f && ballData.Speed is > 0f)
+        {
+            var deficit = ExpectedBackspin(loft, ballData.Speed.Value) - backspin;
+            clubData.VerticalFaceImpact = Clamp(deficit * 0.008f, -15f, 15f); // ~mm from center, + = high
+        }
+
+        // Attack angle, closure rate and horizontal face impact cannot be derived from ball-only
+        // data (the sidespin signal is already used for face/path), so they stay unset.
 
         _log?.Invoke(
             $"Estimated club data for {_lastClub}: loft={clubData.Loft?.ToString() ?? "-"}, " +
-            $"lie={clubData.Lie?.ToString() ?? "-"}, path={clubData.Path}, faceToTarget={clubData.FaceToTarget}",
+            $"lie={clubData.Lie?.ToString() ?? "-"}, path={clubData.Path}, " +
+            $"faceToTarget={clubData.FaceToTarget}, vertImpact={clubData.VerticalFaceImpact?.ToString() ?? "-"}",
             LogLevels.Debug);
+    }
+
+    /// <summary>
+    ///     Typical centered-strike backspin (rpm) per mph of ball speed for a given loft; interpolated
+    ///     from measured norms (driver ~17 rpm/mph at 10 deg, 7-iron ~65 at 34 deg, wedge ~125 at 50 deg).
+    /// </summary>
+    private static float ExpectedBackspin(float loft, float ballSpeedMph)
+    {
+        float[][] norms =
+        [
+            [10f, 17f], [20f, 40f], [30f, 62f], [40f, 90f], [50f, 120f], [58f, 140f]
+        ];
+
+        var rpmPerMph = norms[0][1];
+        if (loft <= norms[0][0])
+            rpmPerMph = norms[0][1];
+        else if (loft >= norms[^1][0])
+            rpmPerMph = norms[^1][1];
+        else
+            for (var i = 1; i < norms.Length; i++)
+                if (loft <= norms[i][0])
+                {
+                    var (l0, r0) = (norms[i - 1][0], norms[i - 1][1]);
+                    var (l1, r1) = (norms[i][0], norms[i][1]);
+                    rpmPerMph = r0 + (loft - l0) * (r1 - r0) / (l1 - l0);
+                    break;
+                }
+
+        return rpmPerMph * ballSpeedMph;
     }
 
     private static bool TryGetClubSpecs(string clubCode, out float loft, out float lie)
