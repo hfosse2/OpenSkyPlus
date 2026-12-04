@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using OpenSkyPlusApi;
@@ -184,6 +186,8 @@ internal static class GsProApi
             if (hasMeasuredClubData && ConfigurationManager.Configuration.EstimateClubData)
                 EstimateClubMetrics(clubData, ballData);
 
+            LogShotCsv(ShotCounter.Shot, _lastClub, clubData, ballData);
+
             var request = new GsProRequest
             {
                 ShotNumber = ShotCounter.Shot,
@@ -314,6 +318,50 @@ internal static class GsProApi
 
     private static float Clamp(float value, float min, float max) =>
         value < min ? min : value > max ? max : value;
+
+    /// <summary>
+    ///     Appends every forwarded shot to the CSV configured by ShotLogFile (no-op when unset):
+    ///     measured ball data and the estimated club metrics, so the estimation constants can be
+    ///     calibrated from recorded sessions, e.g. against the Rela app's numbers for the same shots.
+    /// </summary>
+    private static void LogShotCsv(int shotNumber, string club, ClubData clubData, BallData ballData)
+    {
+        var path = ConfigurationManager.Configuration.ShotLogFile;
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+
+        try
+        {
+            var fullPath = Path.GetFullPath(path);
+            var directory = Path.GetDirectoryName(fullPath);
+            if (!string.IsNullOrEmpty(directory))
+                Directory.CreateDirectory(directory);
+
+            var isNew = !File.Exists(fullPath);
+            using var writer = new StreamWriter(fullPath, true);
+            if (isNew)
+                writer.WriteLine("time,shot,club,head_mph,ball_mph,vla,hla,back_spin,side_spin,total_spin," +
+                                 "spin_axis,loft,lie,face_to_target,path,vert_impact");
+
+            writer.WriteLine(string.Join(",",
+                DateTime.Now.ToString("s", CultureInfo.InvariantCulture),
+                shotNumber.ToString(CultureInfo.InvariantCulture),
+                club,
+                FmtCsv(clubData.Speed), FmtCsv(ballData.Speed),
+                FmtCsv(ballData.VLA), FmtCsv(ballData.HLA),
+                FmtCsv(ballData.BackSpin), FmtCsv(ballData.SideSpin),
+                FmtCsv(ballData.TotalSpin), FmtCsv(ballData.SpinAxis),
+                FmtCsv(clubData.Loft), FmtCsv(clubData.Lie),
+                FmtCsv(clubData.FaceToTarget), FmtCsv(clubData.Path), FmtCsv(clubData.VerticalFaceImpact)));
+        }
+        catch (Exception ex)
+        {
+            _log?.Invoke($"Failed to append shot to ShotLogFile '{path}':\n{ex}", LogLevels.Debug);
+        }
+    }
+
+    private static string FmtCsv(float? value) =>
+        value?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
 
     // Typical modern set specifications ([loft, lie] in degrees); GSPro club codes.
     private static readonly Dictionary<string, (float Loft, float Lie)> DefaultClubSpecs = new()

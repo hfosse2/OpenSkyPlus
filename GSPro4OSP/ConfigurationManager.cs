@@ -63,4 +63,11 @@ public class PluginSettings
     ///     GSPro club code, e.g. "7I": [34, 62.5] (loft&deg;, lie&deg;). Entries override the built-in defaults.
     /// </summary>
     public Dictionary<string, float[]> ClubSpecs { get; set; }
+
+    /// <summary>
+    ///     Optional path of a CSV file that every forwarded shot is appended to (measured ball data
+    ///     plus the estimated club metrics). Used to calibrate the estimation constants, e.g. against
+    ///     the numbers the Rela app shows for the same shots. Empty (default) disables it.
+    /// </summary>
+    public string ShotLogFile { get; set; } = "";
 }

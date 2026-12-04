@@ -7,6 +7,7 @@
 		"DistanceToPtMode": 0, // 0: switch based on club list below, <0: never switch, >0: switch based on distance to pin or putter club
 		"PuttingModeClubs": [ "PT" ],
 		"EstimateClubData": true, // true: send derived club metrics (loft/lie from the selected club, face/path from ball flight, vertical strike from the gear effect) like Rela does; false: send only the measured club head speed
-		"ClubSpecs": {} // optional overrides, e.g. "7I": [34, 62.5] as [loft, lie] in degrees
+		"ClubSpecs": {}, // optional overrides, e.g. "7I": [34, 62.5] as [loft, lie] in degrees
+		"ShotLogFile": "" // optional CSV path; when set, every shot (measured + estimated) is appended for calibration, e.g. "shots.csv"
 	}
 }
